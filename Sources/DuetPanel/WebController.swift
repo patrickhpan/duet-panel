@@ -1,0 +1,271 @@
+import AppKit
+import WebKit
+
+@MainActor
+final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate {
+    let webView: WKWebView
+    private var popups: [PopupController] = []
+
+    override init() {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        webView = WKWebView(frame: .zero, configuration: config)
+        webView.customUserAgent = Config.safariUserAgent
+        webView.allowsBackForwardNavigationGestures = true
+        webView.allowsMagnification = true
+        webView.pageZoom = Settings.shared.pageZoom
+        webView.isInspectable = true
+        super.init()
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        load(Settings.shared.url)
+    }
+
+    func load(_ url: URL) {
+        webView.load(URLRequest(url: url))
+    }
+
+    // MARK: Zoom (text and layout, like Safari's ⌘+/⌘-)
+
+    static let zoomSteps: [Double] = [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
+
+    var zoom: Double { webView.pageZoom }
+
+    /// Sets and saves the zoom; returns the new value.
+    @discardableResult
+    func setZoom(_ value: Double) -> Double {
+        let clamped = min(Self.zoomSteps.last!, max(Self.zoomSteps.first!, value))
+        webView.pageZoom = clamped
+        // Pinch magnification is separate from page zoom; reset it so ⌘0 really means 100%.
+        if value == 1 { webView.magnification = 1 }
+        Settings.shared.pageZoom = clamped
+        return clamped
+    }
+
+    @discardableResult
+    func zoomIn() -> Double {
+        setZoom(Self.zoomSteps.first { $0 > zoom + 0.001 } ?? Self.zoomSteps.last!)
+    }
+
+    @discardableResult
+    func zoomOut() -> Double {
+        setZoom(Self.zoomSteps.last { $0 < zoom - 0.001 } ?? Self.zoomSteps.first!)
+    }
+
+    // MARK: Focus the message box
+
+    /// Focuses the message box (first visible match of INPUT_SELECTORS).
+    /// If it already had focus when the panel was hidden, the caret stays where it was;
+    /// otherwise it goes to the end of the draft.
+    func focusInput() {
+        let selectors = (try? String(data: JSONEncoder().encode(INPUT_SELECTORS), encoding: .utf8)) ?? "[]"
+        let js = """
+        (() => {
+          const selectors = \(selectors);
+          const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+          const active = document.activeElement;
+          if (active && active !== document.body && visible(active) && selectors.some(s => active.matches(s))) {
+            active.focus();  // keeps the existing selection
+            return "kept";
+          }
+          for (const sel of selectors) {
+            const el = [...document.querySelectorAll(sel)].find(visible);
+            if (!el) continue;
+            el.focus();
+            if (el.isContentEditable) {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              range.collapse(false);
+              const s = window.getSelection();
+              s.removeAllRanges();
+              s.addRange(range);
+            } else if (typeof el.setSelectionRange === "function") {
+              el.setSelectionRange(el.value.length, el.value.length);
+            }
+            return sel;
+          }
+          return null;
+        })()
+        """
+        webView.evaluateJavaScript(js) { result, error in
+            debugLog("focusInput: matched=\(String(describing: result)) error=\(String(describing: error))")
+        }
+    }
+
+    // MARK: Navigation
+
+    func webView(_ webView: WKWebView,
+                 decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        decisionHandler(Self.policy(for: navigationAction))
+    }
+
+    /// Shared by the main view and popups.
+    static func policy(for action: WKNavigationAction) -> WKNavigationActionPolicy {
+        guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return .allow }
+
+        // mailto:, tel:, zoommtg:, etc. go to the system.
+        if !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme) {
+            NSWorkspace.shared.open(url)
+            return .cancel
+        }
+        // Main-frame link clicks that leave claude.ai open in the default browser.
+        let isMainFrame = action.targetFrame?.isMainFrame ?? true
+        if isMainFrame, action.navigationType == .linkActivated,
+           scheme == "http" || scheme == "https",
+           !Config.isInternal(url), !Config.isAuth(url) {
+            NSWorkspace.shared.open(url)
+            return .cancel
+        }
+        return .allow
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        webView.reload()
+    }
+
+    // MARK: New windows (target=_blank, window.open)
+
+    func webView(_ webView: WKWebView,
+                 createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction,
+                 windowFeatures: WKWindowFeatures) -> WKWebView? {
+        let url = navigationAction.request.url
+        if let url, url.scheme == "http" || url.scheme == "https" {
+            if !Config.isInternal(url) && !Config.isAuth(url) {
+                NSWorkspace.shared.open(url)
+                return nil
+            }
+            if Config.isInternal(url) && navigationAction.navigationType == .linkActivated {
+                webView.load(navigationAction.request)
+                return nil
+            }
+        }
+        // window.open to claude.ai / a sign-in provider (or about:blank): real popup,
+        // so window.opener-based OAuth flows work.
+        let popup = PopupController(configuration: configuration, parent: webView.window) { [weak self] closed in
+            self?.popups.removeAll { $0 === closed }
+        }
+        popups.append(popup)
+        return popup.webView
+    }
+
+    // MARK: File uploads
+
+    func webView(_ webView: WKWebView,
+                 runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping @MainActor ([URL]?) -> Void) {
+        let open = NSOpenPanel()
+        open.allowsMultipleSelection = parameters.allowsMultipleSelection
+        open.canChooseDirectories = parameters.allowsDirectories
+        open.canChooseFiles = true
+        if let window = webView.window {
+            open.beginSheetModal(for: window) { response in
+                completionHandler(response == .OK ? open.urls : nil)
+                window.makeKey()
+            }
+        } else {
+            completionHandler(open.runModal() == .OK ? open.urls : nil)
+        }
+    }
+
+    // MARK: Microphone
+
+    func webView(_ webView: WKWebView,
+                 requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType,
+                 decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
+        if type == .microphone && Config.isInternalHost(origin.host) {
+            decisionHandler(.grant)
+        } else {
+            decisionHandler(.prompt)
+        }
+    }
+
+    // MARK: JS dialogs
+
+    func webView(_ webView: WKWebView,
+                 runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping @MainActor () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = message
+        guard let window = webView.window else { alert.runModal(); completionHandler(); return }
+        alert.beginSheetModal(for: window) { _ in completionHandler() }
+    }
+
+    func webView(_ webView: WKWebView,
+                 runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping @MainActor (Bool) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        guard let window = webView.window else {
+            completionHandler(alert.runModal() == .alertFirstButtonReturn); return
+        }
+        alert.beginSheetModal(for: window) { completionHandler($0 == .alertFirstButtonReturn) }
+    }
+}
+
+/// Small floating window for window.open popups (e.g. "Sign in with Google").
+@MainActor
+final class PopupController: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
+    let webView: WKWebView
+    private let window: NSPanel
+    private let onClose: (PopupController) -> Void
+
+    init(configuration: WKWebViewConfiguration, parent: NSWindow?, onClose: @escaping (PopupController) -> Void) {
+        self.onClose = onClose
+        webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 500, height: 640), configuration: configuration)
+        webView.customUserAgent = Config.safariUserAgent
+        window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 500, height: 640),
+                         styleMask: [.titled, .closable, .resizable, .nonactivatingPanel],
+                         backing: .buffered, defer: false)
+        super.init()
+        window.level = .floating
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        window.hidesOnDeactivate = false
+        window.isReleasedWhenClosed = false
+        window.contentView = webView
+        window.delegate = self
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        if let parent {
+            let f = parent.frame
+            window.setFrameOrigin(NSPoint(x: f.midX - 250, y: f.maxY - 640 - 40))
+        } else {
+            window.center()
+        }
+        window.orderFrontRegardless()
+        window.makeKey()
+    }
+
+    func webView(_ webView: WKWebView,
+                 decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        // A popup that wanders off to an unrelated site goes to the browser instead.
+        if let url = navigationAction.request.url, url.scheme == "http" || url.scheme == "https",
+           navigationAction.targetFrame?.isMainFrame ?? true,
+           !Config.isInternal(url), !Config.isAuth(url) {
+            NSWorkspace.shared.open(url)
+            decisionHandler(.cancel)
+            if webView.url == nil || webView.url?.absoluteString == "about:blank" { window.close() }
+            return
+        }
+        decisionHandler(WebController.policy(for: navigationAction))
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        window.title = webView.title ?? ""
+    }
+
+    func webViewDidClose(_ webView: WKWebView) { window.close() }
+
+    func windowWillClose(_ notification: Notification) { onClose(self) }
+}

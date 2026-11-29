@@ -1,0 +1,97 @@
+# DuetPanel
+
+Tiny macOS menu bar utility: a Spotlight-style floating panel showing one web page
+(claude.ai by default), toggled with a global hotkey. It never activates itself, so the
+app you're working in stays frontmost.
+
+- **⌃⌥Space** toggles the panel (change it in menu bar icon ▸ *Settings…*). Opening it puts
+  the caret in the message box: back where it was if you were already typing there, otherwise
+  at the end of the draft
+- **Esc** or **⌘W** fades it out
+- Click another app and the panel dims to 60%, then fades out after 15 s. Hovering it pauses
+  the countdown and brings it back to full opacity (*Undim on Hover*); clicking it or
+  pressing the hotkey brings it back for typing
+- It opens on the display the mouse is on. It keeps the same edge and margin there: 24pt from
+  the top-right corner on one display stays 24pt from the top-right corner on another.
+  It counts as centered on an axis if it's within 5% (at least 40pt) of the middle
+- **⌘C/⌘V/⌘X/⌘A/⌘Z/⇧⌘Z** work in the page, **⌘R** reloads
+- **⌘+ / ⌘- / ⌘0** zoom in, out, and back to 100% (50–300%, Safari's steps). Also in the menu bar
+  icon ▸ *Zoom*. The level is remembered; a small badge shows it as you change it
+- Drag the thin strip along the top edge to move it. Size and position are remembered
+- The page stays loaded while hidden. Login persists (`WKWebsiteDataStore.default()`)
+- Links that leave claude.ai open in your default browser
+- File uploads and microphone access (claude.ai origins only) work
+
+Requirements: macOS 14+, Apple Silicon, Xcode command line tools (Swift 5.10+).
+
+## Build
+
+```sh
+./build.sh
+```
+
+Produces `build/DuetPanel.app` (release, arm64, ad-hoc signed, `LSUIElement`).
+
+## Install
+
+```sh
+./build.sh --install
+open /Applications/DuetPanel.app
+```
+
+`--install` quits a running copy and replaces `/Applications/DuetPanel.app`.
+Then turn on **Launch at Login** from the menu bar icon. If macOS asks for approval,
+it opens System Settings ▸ General ▸ Login Items.
+
+## Configure
+
+From the menu bar icon (saved in UserDefaults, applied right away):
+
+| Menu | Options |
+|---|---|
+| When Clicked Away | Dim, Then Hide · Hide Immediately · Stay Visible |
+| Hide After | 5 s … 2 min · Never (stays dimmed) |
+| Undim on Hover | On: hovering the dimmed panel restores full opacity |
+| Dimmed Opacity | Slider, 5–100% in 5% notches (100% = no dimming); previews live if the panel is dimmed |
+| Fade | Off · Fast · Normal · Slow |
+| Settings… | Both shortcuts, the page URL, reset everything to defaults |
+
+Defaults and the rest live in `Sources/DuetPanel/Config.swift` (rebuild after editing):
+
+| Constant | Default | |
+|---|---|---|
+| `DUET_URL` | `https://claude.ai/duet` | Default page |
+| `DEFAULT_CLICK_AWAY` | `.dimThenHide` | Default click-away behavior |
+| `CLICK_AWAY_DIM_ALPHA` | `0.6` | Default dimmed opacity |
+| `CLICK_AWAY_HIDE_DELAY` | `15` | Default seconds before the dimmed panel fades out |
+| `DEFAULT_UNDIM_ON_HOVER` | `true` | Default for *Undim on Hover* |
+| `FADE_DURATION` | `0.2` | Default fade length in seconds |
+| `INPUT_SELECTORS` | ProseMirror, contenteditable, textarea | How the panel finds the message box to focus |
+| `DEFAULT_PANEL_SIZE` | 480×720 | First-launch size |
+| `Config.internalHostSuffixes` | `claude.ai` | Hosts that stay in the panel (plus the page URL's host) |
+| `Config.authHosts` | Google, Apple | Sign-in hosts allowed in-panel / as popups |
+
+The bundle ID defaults to `local.duetpanel.DuetPanel` (`BUNDLE_ID=… ./build.sh` to change).
+Changing it moves the WebKit data store, so you'd log in again.
+
+## Scripting and debugging
+
+- `DuetPanel.app/Contents/MacOS/DuetPanel --show` shows the panel at launch.
+- Posting the distributed notification `DuetPanel.toggle` toggles the panel;
+  `DuetPanel.focusInput` shows it and focuses the message box.
+- `DUET_DEBUG=1` logs focus changes to stderr.
+- The web inspector is enabled: right-click ▸ Inspect Element.
+
+## Notes
+
+- `Vendor/KeyboardShortcuts` is [sindresorhus/KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts)
+  2.4.0 with one small patch so its localization bundle loads from `Contents/Resources`.
+  Stock SwiftPM only looks in the `.app` root, which codesign won't sign.
+  See `Vendor/KeyboardShortcuts/PATCH.md`.
+- Login: email sign-in sends a link that opens in your browser. Use the verification code
+  option in the panel instead. Google/Apple sign-in are allowed to run inside the panel
+  (redirects or popups), but I haven't tested them.
+- The first microphone use triggers the macOS permission prompt. That prompt takes focus,
+  so with click-away on the panel hides. Reopen it after you allow access.
+- Ad-hoc signing means each rebuild is a "new" app to TCC, so macOS may ask for
+  microphone permission again after you rebuild.
