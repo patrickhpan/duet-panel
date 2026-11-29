@@ -5,6 +5,8 @@ import WebKit
 final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate {
     let webView: WKWebView
     private var popups: [PopupController] = []
+    private var urlObservation: NSKeyValueObservation?
+    private var lastBounce: (url: URL, at: Date)?
     /// Reports text sends and Claude's replies from the page (see ReplyWatcher).
     let replyHandler = ReplyWatcher.Handler()
 
@@ -24,6 +26,28 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         load(Settings.shared.url)
+        // In-page navigation (history.pushState) never reaches decidePolicyFor; watch the URL.
+        urlObservation = webView.observe(\.url, options: [.new]) { [weak self] webView, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.urlChanged() } }
+        }
+    }
+
+    /// The page navigated itself somewhere outside the panel's page: hand that page to the
+    /// Claude app / browser and go back.
+    private func urlChanged() {
+        guard let url = webView.url, !PageScope.isAllowed(url, base: Settings.shared.url) else { return }
+        // If the site keeps redirecting us out (e.g. the page moved), don't loop.
+        if let last = lastBounce, last.url == url, Date().timeIntervalSince(last.at) < 5 {
+            debugLog("page scope: repeated bounce to \(url.path); leaving it")
+            return
+        }
+        lastBounce = (url, Date())
+        PageScope.openOutside(url)
+        if let back = webView.backForwardList.backItem?.url, PageScope.isAllowed(back, base: Settings.shared.url) {
+            webView.goBack()
+        } else {
+            load(Settings.shared.url)
+        }
     }
 
     func load(_ url: URL) {
@@ -114,8 +138,13 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate {
             NSWorkspace.shared.open(url)
             return .cancel
         }
-        // Main-frame link clicks that leave claude.ai open in the default browser.
         let isMainFrame = action.targetFrame?.isMainFrame ?? true
+        // claude.ai pages other than the panel's page open in the Claude app / browser.
+        if isMainFrame, !PageScope.isAllowed(url, base: Settings.shared.url) {
+            PageScope.openOutside(url)
+            return .cancel
+        }
+        // Main-frame link clicks that leave claude.ai open in the default browser.
         if isMainFrame, action.navigationType == .linkActivated,
            scheme == "http" || scheme == "https",
            !Config.isInternal(url), !Config.isAuth(url) {
@@ -139,6 +168,10 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate {
         if let url, url.scheme == "http" || url.scheme == "https" {
             if !Config.isInternal(url) && !Config.isAuth(url) {
                 NSWorkspace.shared.open(url)
+                return nil
+            }
+            if !PageScope.isAllowed(url, base: Settings.shared.url) {
+                PageScope.openOutside(url)
                 return nil
             }
             if Config.isInternal(url) && navigationAction.navigationType == .linkActivated {
