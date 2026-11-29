@@ -6,11 +6,19 @@ private struct SettingsView: View {
     let onURLChange: (URL) -> Void
     @State private var urlText = Settings.shared.url.absoluteString
     @State private var urlError: String?
+    @State private var dictationKey = Settings.shared.dictationKeyToggles
 
     var body: some View {
         Form {
-            Section("Shortcut") {
+            Section("Shortcuts") {
                 KeyboardShortcuts.Recorder("Toggle DuetPanel:", name: .togglePanel)
+                KeyboardShortcuts.Recorder("Also:", name: .togglePanel2)
+                KeyboardShortcuts.Recorder("Also:", name: .togglePanel3)
+                Toggle("🎤 key (F5) toggles DuetPanel instead of dictation", isOn: $dictationKey)
+                    .onChange(of: dictationKey) { _, on in
+                        Settings.shared.dictationKeyToggles = on
+                        DictationKeyMonitor.shared.apply(promptForAccess: on)
+                    }
             }
             Section("Page") {
                 TextField("URL:", text: $urlText)
@@ -30,7 +38,9 @@ private struct SettingsView: View {
             Section {
                 Button("Reset All Settings to Defaults") {
                     Settings.shared.resetToDefaults()
-                    KeyboardShortcuts.reset(.togglePanel)
+                    KeyboardShortcuts.reset(KeyboardShortcuts.Name.allToggles)
+                    DictationKeyMonitor.shared.apply()
+                    dictationKey = Settings.shared.dictationKeyToggles
                     urlText = Settings.shared.url.absoluteString
                     onURLChange(Settings.shared.url)
                 }

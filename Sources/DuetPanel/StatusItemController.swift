@@ -10,6 +10,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let toggleItem = NSMenuItem(title: "Show DuetPanel", action: #selector(togglePanel), keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
     private let hoverItem = NSMenuItem(title: "Undim on Hover", action: #selector(toggleUndimOnHover), keyEquivalent: "")
+    private let dictationItem = NSMenuItem(title: "🎤 Key Toggles DuetPanel", action: #selector(toggleDictationKey), keyEquivalent: "")
     private let zoomMenu = NSMenu()
     private var zoomItem: NSMenuItem!
 
@@ -51,7 +52,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false  // so Opacity/Hide After can be greyed out by hand
-        for item in [toggleItem, loginItem, hoverItem] { item.target = self }
+        for item in [toggleItem, loginItem, hoverItem, dictationItem] { item.target = self }
         menu.addItem(toggleItem)
         menu.addItem(item("Reload", #selector(reload)))
         for (title, action, key) in [
@@ -75,6 +76,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(sliderItem)
         menu.addItem(submenu("Fade", fadeMenu))
         menu.addItem(.separator())
+        menu.addItem(dictationItem)
         menu.addItem(item("Settings…", #selector(showSettings), key: ","))
         menu.addItem(loginItem)
         menu.addItem(.separator())
@@ -106,6 +108,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let settings = Settings.shared
         toggleItem.title = panel.isVisible ? "Hide DuetPanel" : "Show DuetPanel"
         zoomItem.title = "Zoom (\(panel.zoomPercent)%)"
+        dictationItem.state = settings.dictationKeyToggles ? .on : .off
+        dictationItem.title = DictationKeyMonitor.shared.needsAccessibility
+            ? "🎤 Key Toggles DuetPanel (Grant Accessibility…)"
+            : "🎤 Key Toggles DuetPanel"
         switch SMAppService.mainApp.status {
         case .enabled: loginItem.state = .on
         case .requiresApproval: loginItem.state = .mixed
@@ -147,6 +153,18 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func setHideDelay(_ sender: NSMenuItem) {
         if let value = sender.representedObject as? Double { Settings.shared.hideDelay = value }
+    }
+
+    @objc private func toggleDictationKey() {
+        let monitor = DictationKeyMonitor.shared
+        if monitor.needsAccessibility {
+            // On but not swallowing the key yet: take the user to the permission instead.
+            monitor.apply(promptForAccess: true)
+            monitor.openAccessibilitySettings()
+            return
+        }
+        Settings.shared.dictationKeyToggles.toggle()
+        monitor.apply(promptForAccess: Settings.shared.dictationKeyToggles)
     }
 
     @objc private func toggleUndimOnHover() {

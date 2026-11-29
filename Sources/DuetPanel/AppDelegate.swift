@@ -3,6 +3,12 @@ import KeyboardShortcuts
 
 extension KeyboardShortcuts.Name {
     static let togglePanel = Self("togglePanel", default: .init(.space, modifiers: [.control, .option]))
+    // Extra, optional shortcuts that do the same thing. Unassigned by default.
+    static let togglePanel2 = Self("togglePanel2")
+    static let togglePanel3 = Self("togglePanel3")
+    /// Fallback hotkey for the 🎤 key, managed by DictationKeyMonitor (not user-recordable).
+    static let dictationKey = Self("dictationKey")
+    static let allToggles: [Self] = [.togglePanel, .togglePanel2, .togglePanel3, .dictationKey]
 }
 
 @MainActor
@@ -24,8 +30,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openSettingsWindow: { [weak self] in self?.settingsWindow.show() }
         )
 
-        KeyboardShortcuts.onKeyDown(for: .togglePanel) { [weak self] in
-            self?.panelController.toggle()
+        DictationKeyMonitor.shared.onPress = { [weak self] in self?.panelController.toggle() }
+        DictationKeyMonitor.shared.apply()
+        for name in KeyboardShortcuts.Name.allToggles {
+            KeyboardShortcuts.onKeyDown(for: name) { [weak self] in
+                self?.panelController.toggle()
+            }
         }
 
         DistributedNotificationCenter.default().addObserver(

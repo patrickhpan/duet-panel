@@ -8,6 +8,10 @@ app you're working in stays frontmost.
   the caret in the message box: back where it was if you were already typing there, otherwise
   at the end of the draft
 - **Esc** or **⌘W** fades it out
+- Up to two extra shortcuts (*Settings…* ▸ Also). Optionally the **🎤 dictation key** (F5 row)
+  toggles the panel instead of dictation: menu bar ▸ *🎤 Key Toggles DuetPanel*. With
+  Accessibility permission DuetPanel swallows the key so macOS never offers dictation;
+  without it the panel still toggles but macOS also reacts to the key
 - Click another app and the panel dims to 60%, then fades out after 15 s. Hovering it pauses
   the countdown and brings it back to full opacity (*Undim on Hover*); clicking it or
   pressing the hotkey brings it back for typing

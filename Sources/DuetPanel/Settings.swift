@@ -31,6 +31,7 @@ final class Settings {
         static let fadeDuration = "fadeDuration"
         static let undimOnHover = "undimOnHover"
         static let pageZoom = "pageZoom"
+        static let dictationKeyToggles = "dictationKeyToggles"
     }
 
     private init() {
@@ -42,6 +43,7 @@ final class Settings {
             Key.fadeDuration: FADE_DURATION,
             Key.undimOnHover: DEFAULT_UNDIM_ON_HOVER,
             Key.pageZoom: 1.0,
+            Key.dictationKeyToggles: DEFAULT_DICTATION_KEY_TOGGLES,
         ])
     }
 
@@ -82,8 +84,13 @@ final class Settings {
         set { defaults.set(newValue, forKey: Key.pageZoom) }
     }
 
+    var dictationKeyToggles: Bool {
+        get { defaults.bool(forKey: Key.dictationKeyToggles) }
+        set { defaults.set(newValue, forKey: Key.dictationKeyToggles) }
+    }
+
     func resetToDefaults() {
-        for key in [Key.url, Key.clickAway, Key.dimAlpha, Key.hideDelay, Key.fadeDuration, Key.undimOnHover, Key.pageZoom] {
+        for key in [Key.url, Key.clickAway, Key.dimAlpha, Key.hideDelay, Key.fadeDuration, Key.undimOnHover, Key.pageZoom, Key.dictationKeyToggles] {
             defaults.removeObject(forKey: key)
         }
     }
