@@ -5,12 +5,15 @@ import WebKit
 final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate {
     let webView: WKWebView
     private var popups: [PopupController] = []
+    /// Reports text sends and Claude's replies from the page (see ReplyWatcher).
+    let replyHandler = ReplyWatcher.Handler()
 
     override init() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.mediaTypesRequiringUserActionForPlayback = []
+        ReplyWatcher.install(in: config, handler: replyHandler)
         webView = WKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = Config.safariUserAgent
         webView.allowsBackForwardNavigationGestures = true

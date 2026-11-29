@@ -26,6 +26,10 @@ let DEFAULT_DICTATION_KEY_TOGGLES = false
 /// Key code the 🎤 key sends (seen with a key logger on an Apple internal keyboard).
 let DICTATION_KEY_CODE = 176
 
+/// After you send a text message the panel dims and hands the keyboard back to your app;
+/// when Claude replies (message or react) it returns to full opacity.
+let DEFAULT_DIM_WHILE_REPLYING = true
+
 /// Duration of the show/hide/dim fades, in seconds.
 let FADE_DURATION: TimeInterval = 0.2
 

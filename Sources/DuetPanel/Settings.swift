@@ -32,6 +32,7 @@ final class Settings {
         static let undimOnHover = "undimOnHover"
         static let pageZoom = "pageZoom"
         static let dictationKeyToggles = "dictationKeyToggles"
+        static let dimWhileReplying = "dimWhileReplying"
     }
 
     private init() {
@@ -44,6 +45,7 @@ final class Settings {
             Key.undimOnHover: DEFAULT_UNDIM_ON_HOVER,
             Key.pageZoom: 1.0,
             Key.dictationKeyToggles: DEFAULT_DICTATION_KEY_TOGGLES,
+            Key.dimWhileReplying: DEFAULT_DIM_WHILE_REPLYING,
         ])
     }
 
@@ -89,8 +91,13 @@ final class Settings {
         set { defaults.set(newValue, forKey: Key.dictationKeyToggles) }
     }
 
+    var dimWhileReplying: Bool {
+        get { defaults.bool(forKey: Key.dimWhileReplying) }
+        set { defaults.set(newValue, forKey: Key.dimWhileReplying) }
+    }
+
     func resetToDefaults() {
-        for key in [Key.url, Key.clickAway, Key.dimAlpha, Key.hideDelay, Key.fadeDuration, Key.undimOnHover, Key.pageZoom, Key.dictationKeyToggles] {
+        for key in [Key.url, Key.clickAway, Key.dimAlpha, Key.hideDelay, Key.fadeDuration, Key.undimOnHover, Key.pageZoom, Key.dictationKeyToggles, Key.dimWhileReplying] {
             defaults.removeObject(forKey: key)
         }
     }

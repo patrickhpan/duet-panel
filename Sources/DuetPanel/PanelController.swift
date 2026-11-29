@@ -14,6 +14,8 @@ final class PanelController: NSObject, NSWindowDelegate {
     private var mouseInside = false
     /// Bumped by every show/hide so a finished fade-out can tell it was superseded.
     private var fadeGeneration = 0
+    /// A text message was sent and Claude hasn't answered yet: stay dimmed, don't auto-hide.
+    private var awaitingReply = false
 
     var isVisible: Bool { panel.isVisible }
 
@@ -53,6 +55,8 @@ final class PanelController: NSObject, NSWindowDelegate {
         panel.onEscape = { [weak self] in self?.hide() }
         panel.onClose = { [weak self] in self?.hide() }
         panel.onScroll = { [weak self] in self?.restartHideTimer() }
+        web.replyHandler.onSent = { [weak self] in self?.textMessageSent() }
+        web.replyHandler.onReply = { [weak self] in self?.claudeReplied() }
 
         if !panel.setFrameUsingName(Config.frameAutosaveName) {
             panel.setFrame(defaultFrame(), display: false)
@@ -107,6 +111,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     /// Fades out, then orders out. Focus stays with (or returns to) the frontmost app.
     func hide() {
         cancelDim()
+        awaitingReply = false
         guard panel.isVisible else { return }
         fadeGeneration += 1
         let generation = fadeGeneration
@@ -150,6 +155,36 @@ final class PanelController: NSObject, NSWindowDelegate {
         }, completionHandler: {
             MainActor.assumeIsolated { completion?() }
         })
+    }
+
+    // MARK: Dim while Claude replies
+
+    /// You sent a text message: dim and give the keyboard back to the app you were in.
+    private func textMessageSent() {
+        guard Settings.shared.dimWhileReplying, panel.isVisible, panel.isKeyWindow else { return }
+        awaitingReply = true
+        // Ordering out a key non-activating panel returns key status to the frontmost app's
+        // window; ordering straight back in (without makeKey) keeps the panel on screen.
+        panel.orderOut(nil)
+        panel.orderFrontRegardless()
+        hideTimer?.invalidate()
+        hideTimer = nil
+        isDimmed = true
+        mouseInside = NSMouseInRect(NSEvent.mouseLocation, panel.frame, false)
+        fade(to: mouseInside && Settings.shared.undimOnHover ? 1 : Settings.shared.dimAlpha)
+        debugLog("text sent: dimmed, waiting for reply")
+    }
+
+    /// Claude answered (message or react): back to full opacity, without taking the keyboard.
+    /// It stays at full opacity until you hover and leave (dims + countdown) or use it.
+    private func claudeReplied() {
+        guard awaitingReply else { return }
+        awaitingReply = false
+        guard panel.isVisible, !panel.isKeyWindow else { return }
+        hideTimer?.invalidate()
+        hideTimer = nil
+        fade(to: 1)
+        debugLog("reply: undimmed")
     }
 
     // MARK: Follow the mouse to its display
@@ -219,7 +254,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         hideTimer?.invalidate()
         hideTimer = nil
         let delay = Settings.shared.hideDelay
-        guard isDimmed, !mouseInside, delay > 0 else { return }  // never: stay dimmed
+        guard isDimmed, !mouseInside, !awaitingReply, delay > 0 else { return }  // never: stay dimmed
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.isDimmed else { return }
@@ -274,6 +309,8 @@ final class PanelController: NSObject, NSWindowDelegate {
         // Defer so NSApp.keyWindow reflects the new key window.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.panel.isVisible, !self.panel.isKeyWindow else { return }
+            // We dimmed it ourselves after a send; don't hide it.
+            if self.awaitingReply { return }
             // Our own sheet (file picker), popup (sign-in) or settings window took key: stay.
             if self.panel.attachedSheet != nil { return }
             if let key = NSApp.keyWindow, key !== self.panel { return }

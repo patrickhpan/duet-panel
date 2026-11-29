@@ -10,6 +10,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let toggleItem = NSMenuItem(title: "Show DuetPanel", action: #selector(togglePanel), keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
     private let hoverItem = NSMenuItem(title: "Undim on Hover", action: #selector(toggleUndimOnHover), keyEquivalent: "")
+    private let replyItem = NSMenuItem(title: "Dim While Claude Replies", action: #selector(toggleDimWhileReplying), keyEquivalent: "")
     private let dictationItem = NSMenuItem(title: "🎤 Key Toggles DuetPanel", action: #selector(toggleDictationKey), keyEquivalent: "")
     private let zoomMenu = NSMenu()
     private var zoomItem: NSMenuItem!
@@ -52,7 +53,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false  // so Opacity/Hide After can be greyed out by hand
-        for item in [toggleItem, loginItem, hoverItem, dictationItem] { item.target = self }
+        for item in [toggleItem, loginItem, hoverItem, dictationItem, replyItem] { item.target = self }
         menu.addItem(toggleItem)
         menu.addItem(item("Reload", #selector(reload)))
         for (title, action, key) in [
@@ -71,6 +72,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         hideAfterItem = submenu("Hide After", hideAfterMenu)
         menu.addItem(hideAfterItem)
         menu.addItem(hoverItem)
+        menu.addItem(replyItem)
         let sliderItem = NSMenuItem()
         sliderItem.view = opacitySlider
         menu.addItem(sliderItem)
@@ -129,6 +131,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         hideAfterItem.isEnabled = dimming
         hoverItem.isEnabled = dimming
         hoverItem.state = settings.undimOnHover ? .on : .off
+        replyItem.state = settings.dimWhileReplying ? .on : .off
     }
 
     private func check(_ menu: NSMenu, _ isSelected: (Any?) -> Bool) {
@@ -165,6 +168,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
         Settings.shared.dictationKeyToggles.toggle()
         monitor.apply(promptForAccess: Settings.shared.dictationKeyToggles)
+    }
+
+    @objc private func toggleDimWhileReplying() {
+        Settings.shared.dimWhileReplying.toggle()
     }
 
     @objc private func toggleUndimOnHover() {

@@ -15,6 +15,9 @@ app you're working in stays frontmost.
 - Click another app and the panel dims to 60%, then fades out after 15 s. Hovering it pauses
   the countdown and brings it back to full opacity (*Undim on Hover*); clicking it or
   pressing the hotkey brings it back for typing
+- Send a **text** message and the panel dims and hands the keyboard back to the app you were
+  in; it doesn't fade out while Claude works. When Claude answers (a message or a react) it
+  comes back to full opacity without taking the keyboard (*Dim While Claude Replies*)
 - It opens on the display the mouse is on. It keeps the same edge and margin there: 24pt from
   the top-right corner on one display stays 24pt from the top-right corner on another.
   It counts as centered on an axis if it's within 5% (at least 40pt) of the middle
@@ -79,6 +82,7 @@ From the menu bar icon (saved in UserDefaults, applied right away):
 | When Clicked Away | Dim, Then Hide · Hide Immediately · Stay Visible |
 | Hide After | 5 s … 2 min · Never (stays dimmed) |
 | Undim on Hover | On: hovering the dimmed panel restores full opacity |
+| Dim While Claude Replies | On: dim after a text send, full opacity when Claude answers |
 | Dimmed Opacity | Slider, 5–100% in 5% notches (100% = no dimming); previews live if the panel is dimmed |
 | Fade | Off · Fast · Normal · Slow |
 | Settings… | Both shortcuts, the page URL, reset everything to defaults |
