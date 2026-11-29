@@ -24,6 +24,19 @@ app you're working in stays frontmost.
 
 Requirements: macOS 14+, Apple Silicon, Xcode command line tools (Swift 5.10+).
 
+## Install from a release
+
+Download `DuetPanel-x.y.z.zip` from Releases, unzip it, move `DuetPanel.app` to /Applications.
+It's ad-hoc signed, not notarized, so macOS blocks the first launch. Clear the download
+quarantine once:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/DuetPanel.app
+open /Applications/DuetPanel.app
+```
+
+Or: try to open it, then System Settings ▸ Privacy & Security ▸ *Open Anyway*.
+
 ## Build
 
 ```sh
