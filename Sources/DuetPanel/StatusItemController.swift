@@ -30,7 +30,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         super.init()
 
         if let button = statusItem.button {
-            let image = NSImage(systemSymbolName: "text.bubble", accessibilityDescription: "DuetPanel")
+            let image = NSImage(systemSymbolName: "bubble.left.and.bubble.right", accessibilityDescription: "DuetPanel")
             image?.isTemplate = true
             button.image = image
         }

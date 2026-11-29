@@ -1,5 +1,7 @@
 # DuetPanel
 
+<img src="Resources/AppIcon-preview.png" width="128" alt="DuetPanel icon: two overlapping speech bubbles, one with text lines and one with a voice waveform">
+
 Tiny macOS menu bar utility: a Spotlight-style floating panel showing one web page
 (claude.ai by default), toggled with a global hotkey. It never activates itself, so the
 app you're working in stays frontmost.

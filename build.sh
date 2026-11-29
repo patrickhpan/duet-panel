@@ -59,6 +59,9 @@ for bundle in "$BIN_DIR"/*.bundle; do
 done
 shopt -u nullglob
 
+# App icon (regenerate with: swift scripts/make-icon.swift)
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -66,6 +69,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleDevelopmentRegion</key>     <string>en</string>
   <key>CFBundleExecutable</key>            <string>${APP_NAME}</string>
+  <key>CFBundleIconFile</key>              <string>AppIcon</string>
   <key>CFBundleIdentifier</key>            <string>${BUNDLE_ID}</string>
   <key>CFBundleInfoDictionaryVersion</key> <string>6.0</string>
   <key>CFBundleName</key>                  <string>${APP_NAME}</string>
