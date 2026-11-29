@@ -1,15 +1,46 @@
 #!/usr/bin/env bash
-# Builds DuetPanel.app (release, arm64) into ./build and ad-hoc signs it.
-#   ./build.sh            build only
-#   ./build.sh --install  build, then copy to /Applications (quits a running copy first)
+# Builds DuetPanel.app (release, arm64) into ./build and signs it.
+#   ./build.sh                build (ad-hoc signed unless SIGN_IDENTITY is set)
+#   ./build.sh --notarize     sign with Developer ID, notarize, staple, zip to dist/
+#   ./build.sh --install      also copy to /Applications (quits a running copy first)
+# Flags combine, e.g. ./build.sh --notarize --install
+#
+# Env:
+#   SIGN_IDENTITY   codesign identity; "-" = ad-hoc (default). With --notarize, defaults to
+#                   the first "Developer ID Application" identity in the keychain.
+#   NOTARY_PROFILE  notarytool keychain profile (default: duetpanel-notary), created once with
+#                   xcrun notarytool store-credentials duetpanel-notary --apple-id … --team-id …
+#   VERSION, BUILD_NUMBER, BUNDLE_ID
 set -euo pipefail
 cd "$(dirname "$0")"
+
+INSTALL=0
+NOTARIZE=0
+for arg in "$@"; do
+  case "$arg" in
+    --install) INSTALL=1 ;;
+    --notarize) NOTARIZE=1 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
 
 APP_NAME="DuetPanel"
 # Changing the bundle ID moves the WebKit data store, so you'd have to log in again.
 BUNDLE_ID="${BUNDLE_ID:-local.duetpanel.DuetPanel}"
 VERSION="${VERSION:-1.0.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-$(date +%Y%m%d%H%M)}"
+NOTARY_PROFILE="${NOTARY_PROFILE:-duetpanel-notary}"
+
+if [[ $NOTARIZE == 1 && -z "${SIGN_IDENTITY:-}" ]]; then
+  SIGN_IDENTITY="$(security find-identity -v -p codesigning \
+    | sed -nE 's/.*"(Developer ID Application: [^"]+)".*/\1/p' | head -1)"
+  if [[ -z "$SIGN_IDENTITY" ]]; then
+    echo "error: --notarize needs a 'Developer ID Application' certificate in the keychain." >&2
+    echo "       Create one in Xcode > Settings > Accounts > Manage Certificates." >&2
+    exit 1
+  fi
+fi
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 
 echo "==> swift build (release, arm64)"
 swift build -c release --arch arm64
@@ -55,13 +86,37 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 
-echo "==> codesign (ad-hoc)"
-codesign --force --sign - --timestamp=none --identifier "$BUNDLE_ID" "$APP"
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+  echo "==> codesign (ad-hoc)"
+  codesign --force --sign - --timestamp=none --identifier "$BUNDLE_ID" "$APP"
+else
+  echo "==> codesign ($SIGN_IDENTITY, hardened runtime)"
+  codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp \
+    --entitlements DuetPanel.entitlements --identifier "$BUNDLE_ID" "$APP"
+fi
 codesign --verify --strict --verbose=1 "$APP"
 
 echo "==> built $(pwd)/$APP"
 
-if [[ "${1:-}" == "--install" ]]; then
+if [[ $NOTARIZE == 1 ]]; then
+  mkdir -p dist
+  ZIP="dist/${APP_NAME}-${VERSION}.zip"
+  rm -f "$ZIP"
+  echo "==> notarizing (profile: $NOTARY_PROFILE)"
+  ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+  xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+  echo "==> stapling"
+  xcrun stapler staple "$APP"
+  xcrun stapler validate "$APP"
+  rm -f "$ZIP"
+  ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+  echo "==> Gatekeeper check"
+  spctl --assess --type execute --verbose=2 "$APP"
+  echo "==> $(pwd)/$ZIP"
+  shasum -a 256 "$ZIP"
+fi
+
+if [[ $INSTALL == 1 ]]; then
   DEST="/Applications/${APP_NAME}.app"
   echo "==> installing to $DEST"
   osascript -e "tell application id \"${BUNDLE_ID}\" to quit" >/dev/null 2>&1 || true

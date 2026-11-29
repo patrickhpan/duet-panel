@@ -53,6 +53,24 @@ open /Applications/DuetPanel.app
 ```
 
 `--install` quits a running copy and replaces `/Applications/DuetPanel.app`.
+
+### Signed and notarized build
+
+Needs a **Developer ID Application** certificate (Xcode ▸ Settings ▸ Accounts ▸ Manage
+Certificates ▸ + ▸ Developer ID Application) and a stored notarytool profile, set up once:
+
+```sh
+xcrun notarytool store-credentials duetpanel-notary --apple-id YOUR_APPLE_ID --team-id YOUR_TEAM_ID
+```
+
+It prompts for an app-specific password (create one at account.apple.com). Then:
+
+```sh
+VERSION=1.0.1 ./build.sh --notarize
+```
+
+That signs with hardened runtime (`DuetPanel.entitlements` allows the microphone), notarizes,
+staples, checks Gatekeeper, and writes `dist/DuetPanel-VERSION.zip`.
 Then turn on **Launch at Login** from the menu bar icon. If macOS asks for approval,
 it opens System Settings ▸ General ▸ Login Items.
 
