@@ -10,7 +10,7 @@ let DUET_URL = URL(string: "https://claude.ai/duet")!
 let DEFAULT_CLICK_AWAY: ClickAwayBehavior = .dimThenHide
 
 /// Opacity while dimmed after click-away.
-let CLICK_AWAY_DIM_ALPHA: Double = 0.6
+let CLICK_AWAY_DIM_ALPHA: Double = 0.25
 
 /// Seconds the dimmed panel stays up before fading out (Settings.never = stay dimmed).
 /// Hovering pauses the countdown, clicking the panel brings it back.

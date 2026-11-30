@@ -3,8 +3,17 @@
 <img src="Resources/AppIcon-preview.png" width="128" alt="DuetPanel icon: two overlapping speech bubbles, one with text lines and one with a voice waveform">
 
 Tiny macOS menu bar utility: a Spotlight-style floating panel showing one web page
-(claude.ai by default), toggled with a global hotkey. It never activates itself, so the
+(claude.ai/duet by default), toggled with a global hotkey. It never activates itself, so the
 app you're working in stays frontmost.
+
+> **Unofficial.** DuetPanel is an independent project, not made by, affiliated with, or
+> endorsed by Anthropic. Claude and Claude Duet are Anthropic's; DuetPanel just shows the
+> claude.ai web page in a panel and uses your own claude.ai login.
+>
+> **Works as of November 29, 2026.** Focusing the message box, dimming while Claude
+> replies, the reply badge and keeping the panel on Duet rely on how the Duet page is built
+> today. If the page changes, those features stop working quietly until DuetPanel is
+> updated; the panel itself keeps working.
 
 - **⌃⌥Space** toggles the panel (change it in menu bar icon ▸ *Settings…*). Opening it puts
   the caret in the message box: back where it was if you were already typing there, otherwise
@@ -14,7 +23,7 @@ app you're working in stays frontmost.
   toggles the panel instead of dictation: menu bar ▸ *🎤 Key Toggles DuetPanel*. With
   Accessibility permission DuetPanel swallows the key so macOS never offers dictation;
   without it the panel still toggles but macOS also reacts to the key
-- Click another app and the panel dims to 60%, then fades out after 15 s. Hovering it pauses
+- Click another app and the panel dims to 25%, then fades out after 15 s. Hovering it pauses
   the countdown and brings it back to full opacity (*Undim on Hover*); clicking it or
   pressing the hotkey brings it back for typing
 - Send a **text** message and the panel dims and hands the keyboard back to the app you were
@@ -97,7 +106,7 @@ Defaults and the rest live in `Sources/DuetPanel/Config.swift` (rebuild after ed
 |---|---|---|
 | `DUET_URL` | `https://claude.ai/duet` | Default page |
 | `DEFAULT_CLICK_AWAY` | `.dimThenHide` | Default click-away behavior |
-| `CLICK_AWAY_DIM_ALPHA` | `0.6` | Default dimmed opacity |
+| `CLICK_AWAY_DIM_ALPHA` | `0.25` | Default dimmed opacity |
 | `CLICK_AWAY_HIDE_DELAY` | `15` | Default seconds before the dimmed panel fades out |
 | `DEFAULT_UNDIM_ON_HOVER` | `true` | Default for *Undim on Hover* |
 | `FADE_DURATION` | `0.2` | Default fade length in seconds |
@@ -130,3 +139,8 @@ Changing it moves the WebKit data store, so you'd log in again.
   so with click-away on the panel hides. Reopen it after you allow access.
 - Ad-hoc signing means each rebuild is a "new" app to TCC, so macOS may ask for
   microphone permission again after you rebuild.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The vendored KeyboardShortcuts library is MIT too
+(`Vendor/KeyboardShortcuts/license`).
