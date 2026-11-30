@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel: panelController,
             openSettingsWindow: { [weak self] in self?.settingsWindow.show() }
         )
+        panelController.onUnreadChange = { [weak self] unread in self?.statusController.setBadge(unread) }
 
         DictationKeyMonitor.shared.onPress = { [weak self] in self?.panelController.toggle() }
         DictationKeyMonitor.shared.apply()

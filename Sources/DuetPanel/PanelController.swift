@@ -88,6 +88,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     /// Never calls NSApp.activate: the non-activating panel takes keyboard focus
     /// while the app you were in stays frontmost.
     func show() {
+        setUnread(false)
         cancelDim()
         fadeGeneration += 1
         if !panel.isVisible { panel.alphaValue = 0 }
@@ -178,13 +179,31 @@ final class PanelController: NSObject, NSWindowDelegate {
     /// Claude answered (message or react): back to full opacity, without taking the keyboard.
     /// It stays at full opacity until you hover and leave (dims + countdown) or use it.
     private func claudeReplied() {
-        guard awaitingReply else { return }
+        let wasAwaiting = awaitingReply
         awaitingReply = false
-        guard panel.isVisible, !panel.isKeyWindow else { return }
+        // Hidden while Claude worked: flag the menu bar icon instead.
+        if !panel.isVisible {
+            setUnread(true)
+            debugLog("reply while hidden: badge")
+            return
+        }
+        guard wasAwaiting, !panel.isKeyWindow else { return }
         hideTimer?.invalidate()
         hideTimer = nil
         fade(to: 1)
         debugLog("reply: undimmed")
+    }
+
+    // MARK: Unread badge
+
+    /// Called when the "Claude replied while the panel was hidden" state changes.
+    var onUnreadChange: ((Bool) -> Void)?
+    private(set) var hasUnread = false
+
+    private func setUnread(_ unread: Bool) {
+        guard unread != hasUnread else { return }
+        hasUnread = unread
+        onUnreadChange?(unread)
     }
 
     // MARK: Follow the mouse to its display

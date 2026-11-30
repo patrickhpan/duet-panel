@@ -29,11 +29,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.openSettingsWindow = openSettingsWindow
         super.init()
 
-        if let button = statusItem.button {
-            let image = NSImage(systemSymbolName: "bubble.left.and.bubble.right", accessibilityDescription: "DuetPanel")
-            image?.isTemplate = true
-            button.image = image
-        }
+        setBadge(false)
 
         for behavior in ClickAwayBehavior.allCases {
             clickAwayMenu.addItem(choice(behavior.title, #selector(setClickAway(_:)), behavior.rawValue))
@@ -84,6 +80,53 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(item("Quit DuetPanel", #selector(quit), key: "q"))
         statusItem.menu = menu
+    }
+
+    // MARK: Icon
+
+    private static let symbolName = "bubble.left.and.bubble.right"
+    private static let badgeColor = NSColor(srgbRed: 0.851, green: 0.467, blue: 0.341, alpha: 1)  // icon clay
+
+    /// Plain template icon, or the icon with a dot when Claude replied while the panel was hidden.
+    func setBadge(_ on: Bool) {
+        guard let button = statusItem.button,
+              let symbol = NSImage(systemSymbolName: Self.symbolName, accessibilityDescription: "DuetPanel") else { return }
+        guard on else {
+            symbol.isTemplate = true
+            button.image = symbol
+            button.setAccessibilityLabel("DuetPanel")
+            return
+        }
+        button.image = Self.badged(symbol)
+        button.setAccessibilityLabel("DuetPanel, new reply")
+    }
+
+    /// Draws at display time, so the symbol follows the menu bar's light/dark appearance
+    /// (a colored dot means the image can't be a template).
+    static func badged(_ symbol: NSImage) -> NSImage {
+        let size = symbol.size
+        let image = NSImage(size: size, flipped: false) { rect in
+            // Symbol in the menu bar's text color.
+            let tinted = NSImage(size: size, flipped: false) { r in
+                symbol.draw(in: r)
+                NSColor.labelColor.set()
+                r.fill(using: .sourceAtop)
+                return true
+            }
+            // Dot in the top-right corner with a clear ring cut around it.
+            let d = max(5, (size.height * 0.4).rounded())
+            let dot = NSRect(x: rect.maxX - d + 1, y: rect.maxY - d + 1, width: d, height: d)
+            tinted.draw(in: rect)
+            NSGraphicsContext.current?.compositingOperation = .clear
+            NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            badgeColor.setFill()
+            NSBezierPath(ovalIn: dot).fill()
+            return true
+        }
+        image.isTemplate = false
+        image.accessibilityDescription = "DuetPanel, new reply"
+        return image
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {

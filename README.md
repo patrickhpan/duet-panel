@@ -28,6 +28,7 @@ app you're working in stays frontmost.
   icon ▸ *Zoom*. The level is remembered; a small badge shows it as you change it
 - Drag the thin strip along the top edge to move it. Size and position are remembered
 - The page stays loaded while hidden. Login persists (`WKWebsiteDataStore.default()`)
+- If Claude replies while the panel is hidden, the menu bar icon gets a dot until you open it
 - The panel stays on its page: links that leave claude.ai, and other claude.ai pages
   (artifacts, chats, …), open in your default browser. Sign-in pages may load in the panel
 - File uploads and microphone access (claude.ai origins only) work
