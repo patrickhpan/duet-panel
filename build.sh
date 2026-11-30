@@ -27,7 +27,9 @@ done
 APP_NAME="DuetPanel"
 # Changing the bundle ID moves the WebKit data store, so you'd have to log in again.
 BUNDLE_ID="${BUNDLE_ID:-local.duetpanel.DuetPanel}"
-VERSION="${VERSION:-1.0.0}"
+# Defaults to the latest release tag (v1.2.3 -> 1.2.3).
+VERSION="${VERSION:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')}"
+VERSION="${VERSION:-0.0.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-$(date +%Y%m%d%H%M)}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-duetpanel-notary}"
 

@@ -37,6 +37,8 @@ app you're working in stays frontmost.
   icon ▸ *Zoom*. The level is remembered; a small badge shows it as you change it
 - Drag the thin strip along the top edge to move it. Size and position are remembered
 - The page stays loaded while hidden. Login persists (`WKWebsiteDataStore.default()`)
+- If the page finishes loading but never renders (seen once after a restart), it reloads
+  itself: checked 15 s after each load while the panel is visible, up to 3 times
 - If Claude replies while the panel is hidden, the menu bar icon gets a dot until you open it
 - The panel stays on its page: links that leave claude.ai, and other claude.ai pages
   (artifacts, chats, …), open in your default browser. Sign-in pages may load in the panel
@@ -123,7 +125,8 @@ Changing it moves the WebKit data store, so you'd log in again.
 - `DuetPanel.app/Contents/MacOS/DuetPanel --show` shows the panel at launch.
 - Posting the distributed notification `DuetPanel.toggle` toggles the panel;
   `DuetPanel.focusInput` shows it and focuses the message box.
-- `DUET_DEBUG=1` logs focus changes to stderr.
+- `DUET_DEBUG=1` logs focus changes, page loads, page JavaScript errors and a structure-only
+  page summary to stderr.
 - The web inspector is enabled: right-click ▸ Inspect Element.
 
 ## Notes

@@ -7,8 +7,14 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var popups: [PopupController] = []
     private var urlObservation: NSKeyValueObservation?
     private var lastBounce: (url: URL, at: Date)?
+    /// Blank-page watchdog: reloads when a finished load never shows any text.
+    private var blankReloads = 0
+    private var blankCheck: DispatchWorkItem?
+    static let blankCheckDelay: TimeInterval = 15
+    static let maxBlankReloads = 3
     /// Reports text sends and Claude's replies from the page (see ReplyWatcher).
     let replyHandler = ReplyWatcher.Handler()
+    private let diagnosticsHandler = PageDiagnostics.Handler()
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -16,6 +22,7 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate {
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.mediaTypesRequiringUserActionForPlayback = []
         ReplyWatcher.install(in: config, handler: replyHandler)
+        PageDiagnostics.install(in: config, handler: diagnosticsHandler)
         webView = WKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = Config.safariUserAgent
         webView.allowsBackForwardNavigationGestures = true
@@ -154,7 +161,69 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate {
         return .allow
     }
 
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        debugLog("load finished: \(webView.url?.path ?? "?")")
+        scheduleBlankCheck()
+        PageDiagnostics.logState(of: webView, label: "finish")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { PageDiagnostics.logState(of: webView, label: "finish+5s") }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        debugLog("load failed: \(error.localizedDescription)")
+        scheduleBlankCheck()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        debugLog("load failed (provisional): \(error.localizedDescription)")
+        scheduleBlankCheck()
+    }
+
+    // MARK: Blank-page watchdog
+
+    /// After a load ends, check the page actually shows something; if it's still empty
+    /// (seen 2026-11-30: page loaded, app never rendered), reload. A few tries per launch;
+    /// the count resets once a page renders.
+    private func scheduleBlankCheck() {
+        blankCheck?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.checkForBlankPage() }
+        blankCheck = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankCheckDelay, execute: work)
+    }
+
+    private func checkForBlankPage() {
+        // Hidden pages are throttled by WebKit and may not have rendered yet; only judge
+        // what's on screen. Check again later while hidden.
+        guard webView.window?.isVisible == true else {
+            scheduleBlankCheck()
+            return
+        }
+        // Rendered = Duet's thread/composer exists, or a real amount of text (login page,
+        // other pages, or Duet after a redesign). A loading screen with a few words isn't.
+        let js = """
+        (() => {
+          if (document.querySelector('[data-testid="messages-thread"], [data-testid="messages-composer"]')) return true;
+          return (document.body ? document.body.innerText.trim().length : 0) > 200;
+        })()
+        """
+        webView.evaluateJavaScript(js) { [weak self] result, _ in
+            guard let self else { return }
+            if (result as? Bool) == true {
+                self.blankReloads = 0
+                return
+            }
+            guard self.blankReloads < Self.maxBlankReloads else {
+                debugLog("blank page: giving up after \(Self.maxBlankReloads) reloads")
+                return
+            }
+            self.blankReloads += 1
+            debugLog("blank page: not rendered \(Self.blankCheckDelay)s after load; reload \(self.blankReloads)/\(Self.maxBlankReloads)")
+            // A fresh load of the panel's page, not reload(), in case the current URL is the problem.
+            self.load(Settings.shared.url)
+        }
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        debugLog("web content process terminated; reloading")
         webView.reload()
     }
 
